@@ -26,9 +26,9 @@ export function proxy(req: NextRequest) {
   const token = req.cookies.get("token")?.value;
   const payload = token ? decodeJwt(token) : null;
 
-  // Logged-in users don't need the landing/auth pages — send them to dashboard
+  // Logged-in users don't need the landing/auth pages — send them to their home
   if (payload && (pathname === "/" || PUBLIC_PATHS.some((p) => pathname.startsWith(p)))) {
-    return NextResponse.redirect(new URL("/dashboard", req.url));
+    return NextResponse.redirect(new URL(payload.role === "admin" ? "/admin" : "/dashboard", req.url));
   }
 
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) return NextResponse.next();
