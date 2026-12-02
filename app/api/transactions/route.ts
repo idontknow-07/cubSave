@@ -60,7 +60,10 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { type, coin, network, amount, address, pin } = body;
 
-    if (!type || !coin || !network || !amount) {
+    const isDeposit = type === "deposit";
+    const parsedAmount = amount === undefined || amount === null || amount === "" ? 0 : Number(amount);
+
+    if (!type || !coin || !network || Number.isNaN(parsedAmount) || parsedAmount < 0 || (!isDeposit && parsedAmount <= 0)) {
       return NextResponse.json({ error: "Missing fields" }, { status: 400 });
     }
 
@@ -143,7 +146,7 @@ export async function POST(req: NextRequest) {
         type,
         coin,
         network,
-        amount: parseFloat(String(amount)),
+        amount: parsedAmount,
         address: address || null,
         status: "pending",
       },
@@ -151,7 +154,7 @@ export async function POST(req: NextRequest) {
 
     const user = await prisma.user.findUnique({ where: { id: payload.userId } });
     if (user) {
-      await sendAdminNotificationEmail(type, user.username, parseFloat(String(amount)), coin, network);
+      await sendAdminNotificationEmail(type, user.username, parsedAmount, coin, network);
     }
 
     return NextResponse.json({ transaction: tx });

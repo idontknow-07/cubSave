@@ -2,7 +2,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { ALL_COINS, FUNCTIONAL_COINS } from "@/lib/coins";
+import { ALL_COINS, FUNCTIONAL_COINS, DEPOSIT_ADDRESSES } from "@/lib/coins";
 import { formatCurrency, formatCrypto } from "@/lib/utils";
 import { ArrowLeft, Send, Download, ArrowUpRight, ArrowDownLeft, ExternalLink, Copy, Check } from "lucide-react";
 import { LineChart, Line, ResponsiveContainer, Tooltip, YAxis } from "recharts";
@@ -87,12 +87,16 @@ export default function CoinDetailPage() {
   const [showComing, setShowComing] = useState(false);
   const [selectedTx, setSelectedTx] = useState<any>(null);
   const [copiedAddress, setCopiedAddress] = useState(false);
-  const [addresses, setAddresses] = useState<Record<string, string>>({});
+  const [addresses, setAddresses] = useState<Record<string, string>>(DEPOSIT_ADDRESSES);
 
   useEffect(() => {
     fetch("/api/addresses")
       .then((res) => res.json())
-      .then((data) => setAddresses(data))
+      .then((data) => {
+        if (data && typeof data === "object") {
+          setAddresses((prev) => ({ ...prev, ...data }));
+        }
+      })
       .catch((err) => console.error("Failed to fetch addresses:", err));
   }, []);
 

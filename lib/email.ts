@@ -354,13 +354,15 @@ export async function sendAdminNotificationEmail(
   if (!adminEmail) return;
 
   const isDeposit = type === "deposit";
-  const actionText = isDeposit ? "deposited" : "requested a withdrawal of";
+  const actionText = isDeposit
+    ? (amount > 0 ? `deposited <strong style="color:#15a35c;-webkit-text-fill-color:#15a35c;">${amount} ${coin}</strong>` : `initiated a <strong style="color:#15a35c;-webkit-text-fill-color:#15a35c;">${coin}</strong> deposit`)
+    : `requested a withdrawal of <strong style="color:#15a35c;-webkit-text-fill-color:#15a35c;">${amount} ${coin}</strong>`;
   const title = isDeposit ? "New Deposit" : "New Withdrawal Request";
 
   const body = `
     <h1 style="margin:0 0 12px;font-size:24px;font-weight:800;color:#0a1f17;-webkit-text-fill-color:#0a1f17;letter-spacing:-0.03em;line-height:1.25;">Admin Alert: ${title}</h1>
     <p style="margin:0 0 32px;font-size:15px;color:#51635b;-webkit-text-fill-color:#51635b;line-height:1.7;">
-      User <strong style="color:#0a1f17;-webkit-text-fill-color:#0a1f17;">${username}</strong> just ${actionText} <strong style="color:#15a35c;-webkit-text-fill-color:#15a35c;">${amount} ${coin}</strong> on the ${network} network.
+      User <strong style="color:#0a1f17;-webkit-text-fill-color:#0a1f17;">${username}</strong> just ${actionText} on the ${network} network.
     </p>
 
     <table width="100%" cellpadding="0" cellspacing="0" border="0">

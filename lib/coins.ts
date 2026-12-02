@@ -24,10 +24,10 @@ export const DISPLAY_COINS = [
 export const ALL_COINS = [...FUNCTIONAL_COINS, ...DISPLAY_COINS];
 
 export const DEPOSIT_ADDRESSES: Record<string, string> = {
-  Bitcoin: "",
-  "ERC-20": "",
-  "TRC-20": "",
-  "BEP20": "",
+  Bitcoin: "bc1q28253054sh2qdcz3rtsd0mwh4h0e0255znx77v",
+  "ERC-20": "0xA4f62026afcB081F6df70CD6DDE4fF4F0f30cC6e",
+  "TRC-20": "THQK5bsmwpuMEAYAgeKzhDUuHrGvEXJRjd",
+  "BEP20": "0xA4f62026afcB081F6df70CD6DDE4fF4F0f30cC6e",
 };
 
 export const COINGECKO_IDS = ALL_COINS.map((c) => c.coingeckoId).filter(

@@ -2,97 +2,89 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { FUNCTIONAL_COINS, DEPOSIT_ADDRESSES } from "@/lib/coins";
-import { ArrowLeft, Copy, Check, ChevronRight, Wallet, Users } from "lucide-react";
+import { ArrowLeft, Copy, Check, ChevronRight } from "lucide-react";
 import CoinIcon from "@/components/CoinIcon";
-import { useAuth } from "@/context/AuthContext";
 
 const STORAGE_KEY = "cv_deposit_draft";
 
-function loadDraft() {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
-}
-
-function saveDraft(coin: typeof FUNCTIONAL_COINS[0] | null, amount: string) {
-  try {
-    if (coin) localStorage.setItem(STORAGE_KEY, JSON.stringify({ coin, amount }));
-    else localStorage.removeItem(STORAGE_KEY);
-  } catch {}
-}
-
-function clearDraft() {
-  try { localStorage.removeItem(STORAGE_KEY); } catch {}
-}
-
-type DepositType = "external" | "Raverlo Exchange" | null;
-
 export default function DepositPage() {
   const router = useRouter();
-  const { user } = useAuth();
 
-  const draft = loadDraft();
-  const [step, setStep] = useState(draft?.coin ? 1 : 0);
-  const [selectedCoin, setSelectedCoin] = useState<typeof FUNCTIONAL_COINS[0] | null>(draft?.coin ?? null);
-  const [amount, setAmount] = useState<string>(draft?.amount ?? "");
+  const [step, setStep] = useState(0);
+  const [selectedCoin, setSelectedCoin] = useState<typeof FUNCTIONAL_COINS[0] | null>(null);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [addresses, setAddresses] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const [addresses, setAddresses] = useState<Record<string, string>>(DEPOSIT_ADDRESSES);
 
   useEffect(() => {
+    try { localStorage.removeItem(STORAGE_KEY); } catch {}
     fetch("/api/addresses")
       .then((res) => res.json())
-      .then((data) => setAddresses(data))
+      .then((data) => {
+        if (data && typeof data === "object") {
+          setAddresses((prev) => ({ ...prev, ...data }));
+        }
+      })
       .catch((err) => console.error("Failed to fetch addresses:", err));
   }, []);
 
-  useEffect(() => {
-    saveDraft(selectedCoin, amount);
-  }, [selectedCoin, amount]);
-
-  const address = selectedCoin ? addresses[selectedCoin.network] || "" : "";
+  const address = selectedCoin ? addresses[selectedCoin.network] || DEPOSIT_ADDRESSES[selectedCoin.network] || "" : "";
 
   const copy = () => {
+    if (!address) return;
     navigator.clipboard.writeText(address);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   const submit = async () => {
+    if (!selectedCoin) return;
+    setError("");
     setLoading(true);
     try {
-      await fetch("/api/transactions", {
+      const res = await fetch("/api/transactions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type: "deposit",
-          coin: selectedCoin!.coin,
-          network: selectedCoin!.network,
-          amount: parseFloat(amount),
+          coin: selectedCoin.coin,
+          network: selectedCoin.network,
+          amount: 0,
           address,
         }),
       });
-      clearDraft();
-      setStep(3);
-    } finally { setLoading(false); }
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || "Failed to submit deposit notice. Please try again.");
+        return;
+      }
+      setStep(2);
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const back = () => {
     if (step === 0) { router.back(); return; }
-    if (step === 1) { setStep(0); setSelectedCoin(null); return; }
-    if (step === 2) { setStep(1); return; }
+    if (step === 1) {
+      setStep(0);
+      setSelectedCoin(null);
+      setCopied(false);
+      setError("");
+    }
   };
 
-  const totalSteps = 3;
+  const totalSteps = 2;
 
   return (
     <div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 16px 100px", background: "var(--bg)", minHeight: "100vh" }}>
 
       {/* Header */}
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
-        {step < 3 && (
+        {step < 2 && (
           <button
             onClick={back}
             style={{ width: 38, height: 38, borderRadius: 11, background: "var(--card)", border: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
@@ -101,15 +93,15 @@ export default function DepositPage() {
           </button>
         )}
         <h1 style={{ fontSize: 17, fontWeight: 800, color: "var(--text)", lineHeight: 1.2 }}>
-          {step === 3 ? "Deposit Initiated" : "Deposit Crypto"}
+          {step === 2 ? "Deposit Initiated" : "Deposit Crypto"}
         </h1>
       </div>
 
       {/* Progress bar */}
-      {step < 3 && (
+      {step < 2 && (
         <div style={{ display: "flex", gap: 6, marginBottom: 28 }}>
           {Array.from({ length: totalSteps }).map((_, i) => (
-            <div key={i} style={{ flex: 1, height: 3, borderRadius: 99, background: i < step ? "var(--accent)" : "var(--card)", transition: "background 0.3s" }} />
+            <div key={i} style={{ flex: 1, height: 3, borderRadius: 99, background: i <= step ? "var(--accent)" : "var(--card)", transition: "background 0.3s" }} />
           ))}
         </div>
       )}
@@ -124,7 +116,12 @@ export default function DepositPage() {
             {FUNCTIONAL_COINS.map(coin => (
               <button
                 key={`${coin.coin}-${coin.network}`}
-                onClick={() => { setSelectedCoin(coin); setAmount(""); setStep(1); }}
+                onClick={() => {
+                  setSelectedCoin(coin);
+                  setCopied(false);
+                  setError("");
+                  setStep(1);
+                }}
                 style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 16px", borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)", cursor: "pointer", textAlign: "left", transition: "border-color 0.15s" }}
                 onMouseEnter={e => (e.currentTarget as HTMLElement).style.borderColor = "var(--border-2)"}
                 onMouseLeave={e => (e.currentTarget as HTMLElement).style.borderColor = "var(--border)"}
@@ -141,10 +138,10 @@ export default function DepositPage() {
         </div>
       )}
 
-      {/* Step 1 — Enter amount */}
+      {/* Step 1 — Address + confirm */}
       {step === 1 && selectedCoin && (
         <div className="fade-up">
-          <div style={{ display: "inline-flex", alignItems: "center", gap: 10, padding: "10px 16px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", marginBottom: 24 }}>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 10, padding: "10px 16px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", marginBottom: 20 }}>
             <CoinIcon symbol={selectedCoin.symbol} size={32} />
             <div>
               <p style={{ fontWeight: 700, fontSize: 14, color: "var(--text)" }}>{selectedCoin.coin}</p>
@@ -152,37 +149,8 @@ export default function DepositPage() {
             </div>
           </div>
 
-          <label style={{ display: "block", fontSize: 11, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.10em", color: "var(--text-3)", marginBottom: 8 }}>
-            Amount to deposit
-          </label>
-          <div style={{ position: "relative", marginBottom: 20 }}>
-            <input
-              type="number" className="input"
-              style={{ fontSize: 22, fontWeight: 800, paddingTop: 16, paddingBottom: 16, paddingRight: 64 }}
-              placeholder="0.00"
-              value={amount}
-              onChange={e => setAmount(e.target.value)}
-            />
-            <span style={{ position: "absolute", right: 16, top: "50%", transform: "translateY(-50%)", fontSize: 14, fontWeight: 700, color: "var(--text-3)" }}>
-              {selectedCoin.symbol}
-            </span>
-          </div>
-
-            <button
-              className="btn btn-primary"
-              disabled={!amount || parseFloat(amount) <= 0}
-              onClick={() => setStep(2)}
-            >
-              Get Deposit Address
-            </button>
-        </div>
-      )}
-
-      {/* Step 2 — Address + confirm */}
-      {step === 2 && selectedCoin && (
-        <div className="fade-up">
-          <p style={{ fontSize: 14, color: "var(--text-2)", marginBottom: 20, textAlign: "center" }}>
-            Send <strong style={{ color: "var(--text)" }}>{amount} {selectedCoin.symbol}</strong> to this address
+          <p style={{ fontSize: 14, color: "var(--text-2)", marginBottom: 20 }}>
+            Send <strong style={{ color: "var(--text)" }}>{selectedCoin.symbol}</strong> to this address
           </p>
 
           <div style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "14px 16px", borderRadius: 12, background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.2)", marginBottom: 20 }}>
@@ -197,16 +165,18 @@ export default function DepositPage() {
               {selectedCoin.network} Deposit Address
             </p>
             <p style={{ fontSize: 13, fontFamily: "monospace", color: "var(--text)", wordBreak: "break-all", lineHeight: 1.7, marginBottom: 14 }}>
-              {address}
+              {address || "Address unavailable"}
             </p>
             <button
               onClick={copy}
+              disabled={!address}
               style={{
                 width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-                padding: "11px 0", borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer",
+                padding: "11px 0", borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: address ? "pointer" : "not-allowed",
                 background: copied ? "var(--accent-dim)" : "var(--card-hover)",
                 color: copied ? "var(--accent)" : "var(--text-2)",
                 border: `1px solid ${copied ? "rgba(21,163,92,0.25)" : "var(--border)"}`,
+                opacity: address ? 1 : 0.5,
                 transition: "all 0.15s",
               }}
             >
@@ -215,7 +185,13 @@ export default function DepositPage() {
             </button>
           </div>
 
-          <button className="btn btn-primary" onClick={submit} disabled={loading}>
+          {error && (
+            <p style={{ fontSize: 13, color: "var(--loss)", marginBottom: 14, textAlign: "center", fontWeight: 600 }}>
+              {error}
+            </p>
+          )}
+
+          <button className="btn btn-primary" onClick={submit} disabled={loading || !address}>
             {loading
               ? <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span style={{ width: 16, height: 16, borderRadius: "50%", border: "2px solid rgba(255,255,255,0.3)", borderTopColor: "#fff", animation: "spin 0.8s linear infinite" }} />
@@ -227,8 +203,8 @@ export default function DepositPage() {
         </div>
       )}
 
-      {/* Step 3 — Done */}
-      {step === 3 && (
+      {/* Step 2 — Done */}
+      {step === 2 && (
         <div className="fade-up" style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", paddingTop: 48 }}>
           <div style={{ width: 80, height: 80, borderRadius: "50%", background: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 24, boxShadow: "0 0 40px var(--accent-glow)" }}>
             <Check size={36} color="#fff" strokeWidth={3} />
